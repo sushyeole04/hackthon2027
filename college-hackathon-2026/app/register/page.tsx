@@ -9,10 +9,9 @@ const themes = [
   'Cloud Computing',
   'Cybersecurity',
   'IoT',
-  'Open Innovation',
 ];
 
-const DEFAULT_COLLEGE = 'Yashwantrao Mohite College of Arts, Science and Commerce';
+const DEFAULT_COLLEGE = '';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
 
@@ -31,7 +30,6 @@ type FormState = {
   theme: string;
   project_title: string;
   project_description: string;
-  github_url: string;
 };
 
 type FieldKey = keyof FormState | 'member_1';
@@ -52,7 +50,6 @@ const initialForm: FormState = {
   theme: themes[0],
   project_title: '',
   project_description: '',
-  github_url: '',
 };
 
 function normalizePhone(raw: string): string {
@@ -145,7 +142,6 @@ const validatedFields: FieldKey[] = [
   'member_2',
   'member_3',
   'member_4',
-  'github_url',
 ];
 
 function validateAll(form: FormState): FieldErrors {
@@ -265,7 +261,6 @@ export default function Register() {
         department: form.department.trim(),
         project_title: form.project_title.trim(),
         project_description: form.project_description.trim(),
-        github_url: form.github_url.trim(),
       };
 
       const res = await fetch('/api/register', {
@@ -668,24 +663,6 @@ export default function Register() {
                     onChange={change}
                     placeholder="What problem will your project solve?"
                   />
-                </label>
-
-                <label className="block text-sm" htmlFor="github_url">
-                  GitHub Repository / Profile{' '}
-                  <span className="text-xs text-zinc-500">(Optional)</span>
-                  <input
-                    id="github_url"
-                    name="github_url"
-                    type="url"
-                    className={fieldClass('github_url')}
-                    value={form.github_url}
-                    onChange={change}
-                    onBlur={() => blur('github_url')}
-                    placeholder="https://github.com/..."
-                    aria-invalid={Boolean(errors.github_url)}
-                    aria-describedby={errors.github_url ? 'github_url-error' : undefined}
-                  />
-                  {renderError('github_url')}
                 </label>
               </div>
             </section>
