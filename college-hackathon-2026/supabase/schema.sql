@@ -15,7 +15,6 @@ create table if not exists public.registrations (
  theme text not null,
  project_title text,
  project_description text,
- github_url text,
  status text not null default 'pending' check(status in ('pending','approved','rejected')),
  created_at timestamptz not null default now()
 );

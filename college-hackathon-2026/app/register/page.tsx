@@ -4,11 +4,9 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
 const themes = [
-  'Web Development',
-  'Mobile App Development',
-  'Cloud Computing',
-  'Cybersecurity',
-  'IoT',
+  'CyberSecurity',
+  'Agritech',
+  'Edutech',
 ];
 
 const DEFAULT_COLLEGE = '';
