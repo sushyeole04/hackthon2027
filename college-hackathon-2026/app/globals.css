@@ -79,3 +79,24 @@ body {
 section {
     scroll-margin-top: 90px
 }
+
+@keyframes trackFadeSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.track-enter {
+    animation: trackFadeSlideIn 0.28s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .track-enter {
+        animation: none;
+    }
+}

@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { CheckCircle2, GraduationCap, ShieldCheck, Sprout } from 'lucide-react';
+import { getMainTrack, isValidSubTrack, TRACKS, type MainTrackId } from '@/lib/tracks';
 
-const themes = [
-  'CyberSecurity',
-  'Agritech',
-  'Edutech',
-];
+const TRACK_ICONS: Record<MainTrackId, typeof ShieldCheck> = {
+  Cybersecurity: ShieldCheck,
+  Agritech: Sprout,
+  EdTech: GraduationCap,
+};
 
 const DEFAULT_COLLEGE = '';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -25,7 +27,8 @@ type FormState = {
   member_2: string;
   member_3: string;
   member_4: string;
-  theme: string;
+  mainTrack: string;
+  subTrack: string;
   project_title: string;
   project_description: string;
 };
@@ -45,7 +48,8 @@ const initialForm: FormState = {
   member_2: '',
   member_3: '',
   member_4: '',
-  theme: themes[0],
+  mainTrack: '',
+  subTrack: '',
   project_title: '',
   project_description: '',
 };
@@ -124,7 +128,19 @@ function validateField(field: FieldKey, form: FormState): string {
       if (v.length > 100) return 'Team Member 4 name must be 100 characters or fewer.';
       return '';
     }
-
+    case 'mainTrack': {
+      if (!form.mainTrack) return 'Please select a main track.';
+      if (!getMainTrack(form.mainTrack)) return 'Please select a valid main track.';
+      return '';
+    }
+    case 'subTrack': {
+      if (!form.mainTrack) return 'Please select a main track first.';
+      if (!form.subTrack) return `Please select a sub-track under ${form.mainTrack}.`;
+      if (!isValidSubTrack(form.mainTrack, form.subTrack)) {
+        return `Please select a valid sub-track under ${form.mainTrack}.`;
+      }
+      return '';
+    }
     default:
       return '';
   }
@@ -140,6 +156,8 @@ const validatedFields: FieldKey[] = [
   'member_2',
   'member_3',
   'member_4',
+  'mainTrack',
+  'subTrack',
 ];
 
 function validateAll(form: FormState): FieldErrors {
@@ -160,8 +178,12 @@ export default function Register() {
     teamId?: string;
     teamName?: string;
     teamSize?: number;
+    mainTrack?: string;
+    subTrack?: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const selectedTrack = useMemo(() => getMainTrack(form.mainTrack), [form.mainTrack]);
 
   const totalMembers = useMemo(() => {
     const names = [form.full_name, form.member_2, form.member_3, form.member_4]
@@ -203,6 +225,28 @@ export default function Register() {
     }
   }
 
+  function selectMainTrack(trackId: MainTrackId) {
+    setForm((prev) => {
+      if (prev.mainTrack === trackId) return prev;
+      return { ...prev, mainTrack: trackId, subTrack: '' };
+    });
+    setErrors((prev) => {
+      const updated = { ...prev };
+      delete updated.mainTrack;
+      delete updated.subTrack;
+      return updated;
+    });
+  }
+
+  function selectSubTrack(subTrackTitle: string) {
+    setForm((prev) => ({ ...prev, subTrack: subTrackTitle }));
+    setErrors((prev) => {
+      const updated = { ...prev };
+      delete updated.subTrack;
+      return updated;
+    });
+  }
+
   function blur(field: FieldKey) {
     const message = validateField(field, form);
     setErrors((prev) => {
@@ -233,10 +277,19 @@ export default function Register() {
         text: 'Please fill in all required fields and fix the highlighted errors below.',
       });
       const firstKey = Object.keys(validationErrors)[0];
-      const targetId = firstKey === 'member_1' ? 'full_name' : firstKey;
+      const targetId =
+        firstKey === 'member_1'
+          ? 'full_name'
+          : firstKey === 'mainTrack'
+            ? 'main-track-section'
+            : firstKey === 'subTrack'
+              ? 'sub-track-section'
+              : firstKey;
       const el = document.getElementById(targetId);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.focus();
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+        el.focus();
+      }
       return;
     }
 
@@ -257,6 +310,9 @@ export default function Register() {
         member_4: form.member_4.trim(),
         roll_number: form.roll_number.trim(),
         department: form.department.trim(),
+        mainTrack: form.mainTrack,
+        subTrack: form.subTrack,
+        theme: form.mainTrack,
         project_title: form.project_title.trim(),
         project_description: form.project_description.trim(),
       };
@@ -275,13 +331,14 @@ export default function Register() {
         throw new Error(data.error || 'Registration failed. Please try again.');
       }
 
-      const registeredTeamName = payload.team_name;
       setStatus({
         type: 'success',
         text: 'Registration successful! Save your Team ID for event check-in.',
         teamId: data.team_id,
-        teamName: registeredTeamName,
+        teamName: payload.team_name,
         teamSize: data.team_size ?? totalMembers,
+        mainTrack: data.mainTrack ?? payload.mainTrack,
+        subTrack: data.subTrack ?? payload.subTrack,
       });
       setForm(initialForm);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -296,24 +353,26 @@ export default function Register() {
   }
 
   const teamSizeBadgeValid = totalMembers >= 2 && totalMembers <= 4;
+  const SelectedTrackIcon = selectedTrack ? TRACK_ICONS[selectedTrack.id] : null;
 
   return (
     <main className="min-h-screen px-5 py-12">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-4xl">
         <Link href="/" className="text-sm text-violet-300 hover:text-violet-200">
           ← Back to home
         </Link>
 
         <div className="panel glow mt-6 rounded-3xl p-6 md:p-10">
           <p className="text-xs font-bold uppercase tracking-[.2em] text-violet-300">
-            INNOVEX 2026 · Team registration
+            INNOVEX 2027 · Team registration
           </p>
           <h1 className="mt-3 text-4xl font-black">
             Join the <span className="gradient-text">hackathon.</span>
           </h1>
           <p className="mt-3 text-sm text-zinc-400">
-            Register a team of 2 to 4 members (including the Team Leader). Fields marked{' '}
-            <span className="text-violet-300">*</span> are required.
+            Register a team of 2 to 4 members (including the Team Leader) and choose your track &amp;
+            problem statement. Fields marked <span className="text-violet-300">*</span> are
+            required.
           </p>
 
           {status && (
@@ -339,6 +398,16 @@ export default function Register() {
                   {status.teamSize && (
                     <span>
                       Total Members: <strong className="text-white">{status.teamSize}</strong>
+                    </span>
+                  )}
+                  {status.mainTrack && (
+                    <span>
+                      Main Track: <strong className="text-white">{status.mainTrack}</strong>
+                    </span>
+                  )}
+                  {status.subTrack && (
+                    <span>
+                      Sub-Track: <strong className="text-white">{status.subTrack}</strong>
                     </span>
                   )}
                 </div>
@@ -617,27 +686,189 @@ export default function Register() {
               </div>
             </section>
 
-            {/* Section 3: Project Idea (existing section preserved) */}
+            {/* Section 3: Track & Sub-Track Selection */}
+            <section id="main-track-section" className="border-t border-white/10 pt-6">
+              <div>
+                <h2 className="text-xl font-bold">
+                  Track Selection <span className="text-violet-300">*</span>
+                </h2>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Choose a main track to view its problem statements, then select one sub-track.
+                </p>
+              </div>
+
+              <fieldset
+                className="mt-4"
+                aria-invalid={Boolean(errors.mainTrack)}
+                aria-describedby={errors.mainTrack ? 'mainTrack-error' : undefined}
+              >
+                <legend className="sr-only">Main Track</legend>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {TRACKS.map((track) => {
+                    const Icon = TRACK_ICONS[track.id];
+                    const isSelected = form.mainTrack === track.id;
+                    return (
+                      <label
+                        key={track.id}
+                        className={[
+                          'group relative flex cursor-pointer flex-col rounded-2xl border p-4 transition-all duration-200 focus-within:ring-2 focus-within:ring-violet-400/70',
+                          isSelected
+                            ? 'border-violet-400 bg-gradient-to-br from-violet-500/20 to-blue-500/15 shadow-[0_0_24px_rgba(139,92,246,0.22)]'
+                            : errors.mainTrack
+                              ? 'border-red-400/40 bg-[#0c0b19] hover:border-violet-400/50 hover:bg-white/[0.04]'
+                              : 'border-[#383252] bg-[#0c0b19] hover:border-violet-400/50 hover:bg-white/[0.04]',
+                        ].join(' ')}
+                      >
+                        <input
+                          type="radio"
+                          name="mainTrack"
+                          value={track.id}
+                          checked={isSelected}
+                          onChange={() => selectMainTrack(track.id)}
+                          className="sr-only"
+                        />
+                        <div className="flex items-start justify-between gap-2">
+                          <span
+                            className={[
+                              'inline-flex h-10 w-10 items-center justify-center rounded-xl border transition-colors',
+                              isSelected
+                                ? 'border-violet-400/50 bg-violet-500/25 text-violet-100'
+                                : 'border-white/10 bg-white/5 text-violet-300 group-hover:border-violet-400/30',
+                            ].join(' ')}
+                          >
+                            <Icon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          {isSelected ? (
+                            <CheckCircle2
+                              className="h-5 w-5 shrink-0 text-violet-300"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className="h-5 w-5 shrink-0 rounded-full border border-white/20"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+                        <span className="mt-3 text-base font-bold text-white">{track.label}</span>
+                        <span className="mt-1 text-xs leading-5 text-zinc-400">
+                          {track.tagline}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {renderError('mainTrack')}
+
+              {/* Dynamic Cascading Sub-Tracks */}
+              {selectedTrack && (
+                <div
+                  id="sub-track-section"
+                  key={selectedTrack.id}
+                  className="track-enter mt-6 rounded-2xl border border-violet-400/20 bg-[#0b0a17]/75 p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      {SelectedTrackIcon && (
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/30 bg-violet-500/15 text-violet-200">
+                          <SelectedTrackIcon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                      )}
+                      <div>
+                        <h3 className="text-base font-bold text-white">
+                          {selectedTrack.label} Sub-Tracks <span className="text-violet-300">*</span>
+                        </h3>
+                        <p className="text-xs text-zinc-400">
+                          Select one problem statement under {selectedTrack.label}.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1 text-[11px] font-semibold text-violet-200">
+                      {form.subTrack ? '1 selected' : 'Select 1 of 5'}
+                    </span>
+                  </div>
+
+                  <fieldset
+                    className="mt-4"
+                    aria-invalid={Boolean(errors.subTrack)}
+                    aria-describedby={errors.subTrack ? 'subTrack-error' : undefined}
+                  >
+                    <legend className="sr-only">{selectedTrack.label} Sub-Tracks</legend>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {selectedTrack.subTracks.map((sub, idx) => {
+                        const isSelected = form.subTrack === sub.title;
+                        const isLastOdd =
+                          selectedTrack.subTracks.length % 2 === 1 &&
+                          idx === selectedTrack.subTracks.length - 1;
+                        return (
+                          <label
+                            key={sub.id}
+                            className={[
+                              'group relative flex cursor-pointer flex-col rounded-xl border p-4 transition-all duration-200 focus-within:ring-2 focus-within:ring-violet-400/70',
+                              isLastOdd ? 'md:col-span-2' : '',
+                              isSelected
+                                ? 'border-violet-400 bg-gradient-to-br from-violet-500/20 to-blue-500/10 shadow-[0_0_20px_rgba(139,92,246,0.18)]'
+                                : errors.subTrack
+                                  ? 'border-red-400/35 bg-[#0c0b19] hover:border-violet-400/50 hover:bg-white/[0.04]'
+                                  : 'border-[#383252] bg-[#0c0b19] hover:border-violet-400/50 hover:bg-white/[0.04]',
+                            ].join(' ')}
+                          >
+                            <input
+                              type="radio"
+                              name="subTrack"
+                              value={sub.title}
+                              checked={isSelected}
+                              onChange={() => selectSubTrack(sub.title)}
+                              className="sr-only"
+                            />
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5">
+                                <span
+                                  className={[
+                                    'mt-0.5 inline-flex shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold',
+                                    isSelected
+                                      ? 'bg-violet-400/25 text-violet-100'
+                                      : 'bg-white/5 text-zinc-400',
+                                  ].join(' ')}
+                                >
+                                  0{idx + 1}
+                                </span>
+                                <span className="text-sm font-bold leading-snug text-white">
+                                  {sub.title}
+                                </span>
+                              </div>
+                              <span
+                                aria-hidden="true"
+                                className={[
+                                  'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+                                  isSelected
+                                    ? 'border-violet-300 bg-violet-400'
+                                    : 'border-white/25 group-hover:border-violet-300/60',
+                                ].join(' ')}
+                              >
+                                {isSelected && (
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#070711]" />
+                                )}
+                              </span>
+                            </div>
+                            <p className="mt-2 pl-8 text-xs leading-5 text-zinc-400">
+                              {sub.description}
+                            </p>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                  {renderError('subTrack')}
+                </div>
+              )}
+            </section>
+
+            {/* Section 4: Project Idea (existing optional fields preserved) */}
             <section className="border-t border-white/10 pt-6">
               <h2 className="text-xl font-bold">Project Idea</h2>
               <div className="mt-4 space-y-4">
-                <label className="block text-sm" htmlFor="theme">
-                  Preferred Theme
-                  <select
-                    id="theme"
-                    name="theme"
-                    className="field mt-2"
-                    value={form.theme}
-                    onChange={change}
-                  >
-                    {themes.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
                 <label className="block text-sm" htmlFor="project_title">
                   Project Title <span className="text-xs text-zinc-500">(Optional)</span>
                   <input

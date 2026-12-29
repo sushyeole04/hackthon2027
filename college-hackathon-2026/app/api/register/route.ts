@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { supabase } from '@/lib/supabase';
+import { getMainTrack, isValidSubTrack, MAIN_TRACK_IDS } from '@/lib/tracks';
 
 const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
 
@@ -24,70 +25,98 @@ const optionalMemberSchema = (label: string) =>
     .optional()
     .default('');
 
-const registrationSchema = z.object({
-  full_name: z
-    .string()
-    .trim()
-    .min(1, "Please enter the team leader's name.")
-    .min(2, 'Name must be at least 2 characters.')
-    .max(100, 'Name must be 100 characters or fewer.'),
-  email: z
-    .string()
-    .trim()
-    .min(1, "Please enter the team leader's email ID.")
-    .max(200, 'Email ID must be 200 characters or fewer.')
-    .pipe(z.email('Please enter a valid email address.')),
-  phone: z
-    .string()
-    .trim()
-    .min(1, "Please enter the team leader's mobile number.")
-    .transform(normalizePhone)
-    .refine(
-      (val) => INDIAN_MOBILE_REGEX.test(val),
-      'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
-    ),
-  college: z
-    .string()
-    .trim()
-    .min(1, 'Please enter your college name.')
-    .min(2, 'College name must be at least 2 characters.')
-    .max(200, 'College name must be 200 characters or fewer.'),
-  team_name: z
-    .string()
-    .trim()
-    .min(1, 'Please enter your team name.')
-    .min(2, 'Team name must be at least 2 characters.')
-    .max(100, 'Team name must be 100 characters or fewer.'),
-  member_1: z
-    .string()
-    .trim()
-    .min(1, "Team Member 1 (Team Leader) is required. Enter the team leader's name above.")
-    .min(2, 'Team Member 1 name must be at least 2 characters.')
-    .max(100, 'Team Member 1 name must be 100 characters or fewer.'),
-  member_2: z
-    .string()
-    .trim()
-    .min(1, 'Team Member 2 is required (minimum team size is 2).')
-    .min(2, 'Team Member 2 name must be at least 2 characters.')
-    .max(100, 'Team Member 2 name must be 100 characters or fewer.'),
-  member_3: optionalMemberSchema('Team Member 3'),
-  member_4: optionalMemberSchema('Team Member 4'),
-  department: z.string().trim().max(100).optional().default(''),
-  year: z.string().trim().max(30).optional().default(''),
-  roll_number: z.string().trim().max(50).optional().default(''),
-  theme: z.string().trim().min(2).max(100),
-  project_title: z.string().trim().max(150).optional().default(''),
-  project_description: z.string().trim().max(5000).optional().default(''),
-  github_url: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === '' || z.url().safeParse(val).success,
-      'Please enter a valid URL starting with https:// or http://.'
-    )
-    .optional()
-    .default(''),
-});
+const registrationSchema = z
+  .object({
+    full_name: z
+      .string()
+      .trim()
+      .min(1, "Please enter the team leader's name.")
+      .min(2, 'Name must be at least 2 characters.')
+      .max(100, 'Name must be 100 characters or fewer.'),
+    email: z
+      .string()
+      .trim()
+      .min(1, "Please enter the team leader's email ID.")
+      .max(200, 'Email ID must be 200 characters or fewer.')
+      .pipe(z.email('Please enter a valid email address.')),
+    phone: z
+      .string()
+      .trim()
+      .min(1, "Please enter the team leader's mobile number.")
+      .transform(normalizePhone)
+      .refine(
+        (val) => INDIAN_MOBILE_REGEX.test(val),
+        'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+      ),
+    college: z
+      .string()
+      .trim()
+      .min(1, 'Please enter your college name.')
+      .min(2, 'College name must be at least 2 characters.')
+      .max(200, 'College name must be 200 characters or fewer.'),
+    team_name: z
+      .string()
+      .trim()
+      .min(1, 'Please enter your team name.')
+      .min(2, 'Team name must be at least 2 characters.')
+      .max(100, 'Team name must be 100 characters or fewer.'),
+    member_1: z
+      .string()
+      .trim()
+      .min(1, "Team Member 1 (Team Leader) is required. Enter the team leader's name above.")
+      .min(2, 'Team Member 1 name must be at least 2 characters.')
+      .max(100, 'Team Member 1 name must be 100 characters or fewer.'),
+    member_2: z
+      .string()
+      .trim()
+      .min(1, 'Team Member 2 is required (minimum team size is 2).')
+      .min(2, 'Team Member 2 name must be at least 2 characters.')
+      .max(100, 'Team Member 2 name must be 100 characters or fewer.'),
+    member_3: optionalMemberSchema('Team Member 3'),
+    member_4: optionalMemberSchema('Team Member 4'),
+    department: z.string().trim().max(100).optional().default(''),
+    year: z.string().trim().max(30).optional().default(''),
+    roll_number: z.string().trim().max(50).optional().default(''),
+    mainTrack: z
+      .string()
+      .trim()
+      .min(1, 'Please select a main track.')
+      .refine(
+        (val) => (MAIN_TRACK_IDS as readonly string[]).includes(val),
+        'Please select a valid main track.'
+      ),
+    subTrack: z.string().trim().min(1, 'Please select a sub-track.'),
+    project_title: z.string().trim().max(150).optional().default(''),
+    project_description: z.string().trim().max(5000).optional().default(''),
+    github_url: z
+      .string()
+      .trim()
+      .refine(
+        (val) => val === '' || z.url().safeParse(val).success,
+        'Please enter a valid URL starting with https:// or http://.'
+      )
+      .optional()
+      .default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (!getMainTrack(data.mainTrack)) return;
+    if (!isValidSubTrack(data.mainTrack, data.subTrack)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['subTrack'],
+        message: `Please select a valid sub-track under ${data.mainTrack}.`,
+      });
+    }
+  });
+
+function isMissingTrackColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') {
+    const msg = error.message ?? '';
+    return msg.includes('main_track') || msg.includes('sub_track');
+  }
+  return false;
+}
 
 export async function POST(req: Request) {
   try {
@@ -103,7 +132,8 @@ export async function POST(req: Request) {
       member_2: body.member_2 ?? '',
       member_3: body.member_3 ?? '',
       member_4: body.member_4 ?? '',
-      theme: body.theme ?? '',
+      mainTrack: body.mainTrack ?? body.main_track ?? '',
+      subTrack: body.subTrack ?? body.sub_track ?? '',
       github_url: body.github_url ?? '',
     });
 
@@ -155,7 +185,7 @@ export async function POST(req: Request) {
     const team_id = `CH26-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const member_names = members.map((m) => `${m.label}: ${m.name}`).join('\n');
 
-    const { error } = await supabase.from('registrations').insert({
+    const basePayload = {
       team_id,
       full_name: data.full_name,
       email: data.email,
@@ -167,12 +197,31 @@ export async function POST(req: Request) {
       team_name: data.team_name,
       team_size,
       member_names,
-      theme: data.theme,
       project_title: data.project_title || null,
       project_description: data.project_description || null,
       github_url: data.github_url || null,
       status: 'pending',
+    };
+
+    let { error } = await supabase.from('registrations').insert({
+      ...basePayload,
+      theme: data.mainTrack,
+      main_track: data.mainTrack,
+      sub_track: data.subTrack,
     });
+
+    // If main_track / sub_track columns haven't been added via SQL migration yet,
+    // preserve both values in the existing `theme` column so no registration is lost.
+    if (isMissingTrackColumnError(error)) {
+      console.warn(
+        'Columns main_track/sub_track are missing on registrations; saving combined value in theme. Run supabase/schema.sql migration to add dedicated columns.'
+      );
+      const fallback = await supabase.from('registrations').insert({
+        ...basePayload,
+        theme: `${data.mainTrack} — ${data.subTrack}`,
+      });
+      error = fallback.error;
+    }
 
     if (error) {
       console.error('Supabase insert error:', error);
@@ -182,7 +231,10 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, team_id, team_size }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, team_id, team_size, mainTrack: data.mainTrack, subTrack: data.subTrack },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   }

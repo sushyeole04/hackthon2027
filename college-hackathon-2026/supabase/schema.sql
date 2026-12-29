@@ -13,6 +13,8 @@ create table if not exists public.registrations (
  team_size integer not null check(team_size between 1 and 5),
  member_names text,
  theme text not null,
+ main_track text,
+ sub_track text,
  project_title text,
  project_description text,
  status text not null default 'pending' check(status in ('pending','approved','rejected')),
@@ -43,3 +45,7 @@ create policy "Admins read registrations" on public.registrations for select to 
 create policy "Admins update registrations" on public.registrations for update to authenticated using (exists(select 1 from public.admin_users a where a.user_id=auth.uid())) with check (exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
 create policy "Admins read admin list" on public.admin_users for select to authenticated using (user_id=auth.uid());
 create policy "Admins manage evaluations" on public.evaluations for all to authenticated using (exists(select 1 from public.admin_users a where a.user_id=auth.uid())) with check (exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+
+-- Migration for existing databases: add dedicated cascading track columns.
+alter table public.registrations add column if not exists main_track text;
+alter table public.registrations add column if not exists sub_track text;
